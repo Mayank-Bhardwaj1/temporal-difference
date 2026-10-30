@@ -13,7 +13,7 @@ that still have unseen videos for this user. A masked action ends the session wi
 ## Observation: float32 vector, use `env.obs_slices`
 | slice | size | meaning |
 |---|---|---|
-| `user` | k (32) | user embedding from the big matrix |
+| `user` | k (32) | user embedding from the big matrix, standardised per dimension (mean 0, std 1 across users) |
 | `fatigue` | G | per-genre fatigue × (1 − rho), in [0, 1] |
 | `genre_scores` | G | predicted score of the next video in each genre (0 if none left) |
 | `step` | 1 | step / max_steps |

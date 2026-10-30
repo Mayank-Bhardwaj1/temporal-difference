@@ -13,7 +13,7 @@ With beta = 0 there is no fatigue: rewards are the real watch ratios and session
 geometric length, so a myopic (gamma = 0) agent is optimal. beta is the one knob we sweep.
 
 Observation (float32 vector, see `obs_slices`):
-  [ user embedding (k) | fatigue * (1 - rho), in [0,1] (G) | predicted score of next video per genre, 0 if none (G) | step / max_steps (1) ]
+  [ user embedding, standardised (k) | fatigue * (1 - rho), in [0,1] (G) | predicted score of next video per genre, 0 if none (G) | step / max_steps (1) ]
 """
 import numpy as np
 import gymnasium as gym
@@ -31,6 +31,10 @@ class KuaiRecFatigueEnv(gym.Env):
         self.user_ids, self.video_ids = art["user_ids"], art["video_ids"]
         self.U, self.V, self.W = art["U"], art["V"], art["W"]
         self.item_bias = art["item_bias"]
+        # Observation copy of the user embedding, standardised per dimension across users. The raw explicit-MF
+        # embeddings have very uneven scale (user factors up to ~15 while video factors stay < 1), which would
+        # swamp the fatigue features in any learner. Serving still uses the raw U, so scores are unchanged.
+        self.U_obs = ((self.U - self.U.mean(0)) / (self.U.std(0) + 1e-6)).astype(np.float32)
         self.genre = art["genre"]
         self.G = int(art["n_genres"])
         if split not in ("train", "test", "all"):
@@ -73,7 +77,7 @@ class KuaiRecFatigueEnv(gym.Env):
     def _obs(self):
         nxt = np.array([self._pool_scores[g][self._ptr[g]] if self._ptr[g] < len(self._pools[g]) else 0.0
                         for g in range(self.G)], dtype=np.float32)
-        return np.concatenate([self.U[self._u], self._f * (1 - self.cfg.fatigue_decay), nxt,
+        return np.concatenate([self.U_obs[self._u], self._f * (1 - self.cfg.fatigue_decay), nxt,
                                [self._t / self.cfg.max_steps]]).astype(np.float32)
 
     def _info(self, **extra):

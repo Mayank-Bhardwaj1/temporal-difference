@@ -96,6 +96,13 @@ def test_min_genre_size_masks_small_genres():
     assert small.sum() >= 3 and not info["action_mask"][small].any()
 
 
+def test_user_features_are_standardised_but_serving_uses_raw_embeddings():
+    env = make_env("synthetic")
+    assert np.allclose(env.U_obs.mean(0), 0, atol=1e-4) and np.allclose(env.U_obs.std(0), 1, atol=1e-2)
+    obs, _ = env.reset(seed=0)
+    assert np.allclose(obs[env.obs_slices["user"]], env.U_obs[env._u])
+
+
 def test_train_and_test_users_are_disjoint():
     art = np.load(ARTIFACTS["synthetic"])
     assert len(np.intersect1d(art["train_idx"], art["test_idx"])) == 0

@@ -26,22 +26,25 @@ p.add_argument("--episodes", type=int, default=5000, help="training episodes (tr
 p.add_argument("--eval-episodes", type=int, default=1000, help="evaluation episodes (test users)")
 p.add_argument("--explore-frac", type=float, default=0.5, help="fraction of training spent decaying epsilon")
 p.add_argument("--lr", type=float, default=5e-4)
+p.add_argument("--arch", choices=["shared", "standard"], default="shared",
+               help="shared: one network scores every genre from its features (default); standard: one head per genre")
+p.add_argument("--reward-scale", type=float, default=0.1)
 p.add_argument("--hidden", type=int, default=256)
 p.add_argument("--min-genre-size", type=int, default=0)
 p.add_argument("--seed", type=int, default=0)
 p.add_argument("--out", default="results/dqn")
 a = p.parse_args()
 
-tag = f"{a.source}_beta{a.beta:g}_gamma{a.gamma:g}_seed{a.seed}" + (f"_mgs{a.min_genre_size}" if a.min_genre_size else "")
+tag = f"{a.source}_{a.arch}_beta{a.beta:g}_gamma{a.gamma:g}_seed{a.seed}" + (f"_mgs{a.min_genre_size}" if a.min_genre_size else "")
 os.makedirs(a.out, exist_ok=True)
 env_kw = dict(fatigue_strength=a.beta, min_genre_size=a.min_genre_size)
 env_train = make_env(a.source, split="train", **env_kw)
 env_test = make_env(a.source, split="test", **env_kw)
-agent = DQNAgent(env_train.obs_dim, env_train.action_space.n, gamma=a.gamma, lr=a.lr,
-                 hidden=a.hidden, seed=a.seed)
+agent = DQNAgent(env_train.obs_dim, env_train.action_space.n, obs_slices=env_train.obs_slices, arch=a.arch,
+                 gamma=a.gamma, lr=a.lr, hidden=a.hidden, reward_scale=a.reward_scale, seed=a.seed)
 
 # ------------------------------------------------------------------ training
-print(f"training {agent.name} on {a.source} train users, beta={a.beta}, {a.episodes} episodes")
+print(f"training {agent.name}, {a.arch} network, on {a.source} train users, beta={a.beta}, {a.episodes} episodes")
 train_returns, t0 = np.zeros(a.episodes), time.time()
 report_every = max(1, a.episodes // 20)
 for ep in range(a.episodes):
@@ -57,9 +60,9 @@ for ep in range(a.episodes):
     train_returns[ep] = G
     if (ep + 1) % report_every == 0:
         recent = train_returns[max(0, ep + 1 - report_every): ep + 1].mean()
-        loss = np.mean(agent.losses[-500:]) if agent.losses else float("nan")
+        loss = f"{np.mean(agent.losses[-500:]):.4f}" if agent.losses else "warm-up"   # no updates before learn_start
         print(f"  ep {ep + 1:>6}  return(last {report_every}) {recent:6.2f}  eps {agent.epsilon:.2f}  "
-              f"loss {loss:.4f}  steps {agent.steps:,}  {time.time() - t0:5.0f}s")
+              f"loss {loss:>7}  steps {agent.steps:,}  {time.time() - t0:5.0f}s")
 agent.save(os.path.join(a.out, f"dqn_{tag}.pt"))
 
 # ------------------------------------------------------------------ evaluation (paired, test users)
@@ -98,6 +101,13 @@ for name, (R, _, _) in results.items():
     paired[name] = (float(d.mean()), float(ci(d)))
     verdict = "better" if d.mean() - ci(d) > 0 else ("worse" if d.mean() + ci(d) < 0 else "tie")
     print(f"  vs {name:<26} {d.mean():+6.2f} ± {ci(d):4.2f}   ({verdict})")
+
+# over-estimation check: predicted value of the start state vs the return actually obtained
+if a.gamma >= 0.9:
+    n0 = min(200, a.eval_episodes)
+    v0 = np.mean([agent.value(*env_test.reset(seed=10_000 + e)) for e in range(n0)])
+    print(f"\nStart-state value: predicted {v0:.2f}  vs  actual mean return {R_dqn[:n0].mean():.2f}"
+          f"   (similar = calibrated; much larger = over-estimation)")
 
 # which genres does the agent use? (tiny genres could be a loophole for dodging fatigue)
 counts = results[agent.name][2]

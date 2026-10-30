@@ -7,24 +7,26 @@ import pytest
 torch = pytest.importorskip("torch")
 from tdrec import make_env
 from tdrec.agent_api import run
-from tdrec.agents.dqn import DQNAgent
+from tdrec.agents.dqn import DQNAgent, SharedQNet
 
 
-def _train(gamma, episodes=40):
+def _train(gamma, arch="shared", episodes=40):
     env = make_env("synthetic", fatigue_strength=0.4)
-    agent = DQNAgent(env.obs_dim, env.action_space.n, gamma=gamma, learn_start=64, batch_size=32,
-                     buffer_size=5_000, seed=0)
+    agent = DQNAgent(env.obs_dim, env.action_space.n, obs_slices=env.obs_slices, arch=arch, gamma=gamma,
+                     learn_start=64, batch_size=32, buffer_size=5_000, seed=0)
     for ep in range(episodes):
         agent.set_exploration(ep / episodes)
         run(env, agent, 1, seed=ep, learn=True)
     return env, agent
 
 
-def test_dqn_learns_without_nans_and_respects_mask():
-    env, agent = _train(gamma=0.99)
+@pytest.mark.parametrize("arch", ["shared", "standard"])
+def test_dqn_learns_without_nans_and_respects_mask(arch):
+    env, agent = _train(gamma=0.99, arch=arch)
     assert agent.losses and np.all(np.isfinite(agent.losses))
     agent.training = False
     obs, info = env.reset(seed=123)
+    assert np.isfinite(agent.value(obs, info))
     for _ in range(30):
         a = agent.act(obs, info)
         assert info["action_mask"][a]
@@ -38,9 +40,16 @@ def test_gamma_zero_is_supported():
     assert agent.losses and np.all(np.isfinite(agent.losses))
 
 
+def test_shared_net_output_shape():
+    env = make_env("synthetic")
+    net = SharedQNet(env.obs_slices, env.action_space.n, hidden=16)
+    x = torch.zeros(5, env.obs_dim)
+    assert net(x).shape == (5, env.action_space.n)
+
+
 def test_epsilon_schedule():
     env = make_env("synthetic")
-    agent = DQNAgent(env.obs_dim, env.action_space.n)
+    agent = DQNAgent(env.obs_dim, env.action_space.n, obs_slices=env.obs_slices)
     agent.set_exploration(0.0); assert agent.epsilon == 1.0
     agent.set_exploration(1.0); assert np.isclose(agent.epsilon, 0.05)
     agent.set_exploration(5.0); assert np.isclose(agent.epsilon, 0.05)

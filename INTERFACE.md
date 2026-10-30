@@ -24,6 +24,7 @@ that still have unseen videos for this user. A masked action ends the session wi
 - exit: P(leave) = p0 + (1 − p0) · kappa · (1 − exp(−beta × f_g)) → `terminated=True`
 - `truncated=True` at `max_steps` or when no genre has unseen videos
 - defaults: beta = 0.2 (swept), rho = 0.8, kappa = 0.3, p0 = 0.05, max_steps = 100, reward_cap = 3.0
+- `min_genre_size` (default 0): genres with fewer videos are never offered (robustness check for tiny genres)
 
 `info` after `step`: `action_mask, user_id, step, video_id, genre, raw_watch_ratio, fatigue_multiplier, p_exit, invalid_action`.
 Agents may log these but **must not use `raw_watch_ratio` / `video_id` for decisions** (that would leak the answer).
@@ -37,5 +38,7 @@ class Agent:
 returns, lengths = run(env, agent, n_episodes, seed, learn=True)
 ```
 - Bandits: ignore `next_obs`. Disjoint LinUCB = one linear model per genre, context = the full `obs`.
-- DQN: TD target r + gamma·max Q(next_obs) unless `terminated`; mask invalid actions in the max and in action selection.
+- DQN: TD target r + gamma·max Q(next_obs), masking invalid actions in the max and in action selection. Do not bootstrap
+  when the episode ended (`terminated` **or** `truncated`): time is part of the observation, and both truncation
+  causes (max_steps, nothing left to show) are genuine ends of the session.
 - Metric everyone reports: undiscounted session return on **test** users, 5 seeds, mean ± 95% CI.

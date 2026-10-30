@@ -1,13 +1,16 @@
 # Team Temporal Difference: when does planning ahead pay off?
 
 Bandits vs. long-horizon RL for recommendation, on KuaiRec with a user-fatigue model.
-Mayank Bhardwaj (captain) · Yuwei Zhao · RL course, Northeastern Seattle
+Mayank Bhardwaj (captain) · Yuwei Zhao · CS5180, Northeastern Seattle
+
+**New here? Read [`docs/STATUS.md`](docs/STATUS.md) first**: goal, progress, results so far, conventions, and what to
+build next. The env/agent contract is in [`INTERFACE.md`](INTERFACE.md).
 
 ## Quick start (no download needed)
 
 ```bash
 pip install -r requirements.txt
-python -m pytest tests -q                         # 9 tests, builds a tiny synthetic dataset on first run
+python -m pytest tests -q                         # builds a tiny synthetic dataset on first run
 python scripts/sanity_check.py --source synthetic # week-2 checkpoint on synthetic data
 ```
 
@@ -23,13 +26,27 @@ obs, reward, terminated, truncated, info = env.step(action)
 ```bash
 mkdir -p data && cd data
 curl -L -o KuaiRec.zip https://zenodo.org/records/18164998/files/KuaiRec.zip   # or wget
-unzip KuaiRec.zip            # creates data/KuaiRec/data/{big_matrix,small_matrix,item_categories}.csv
+unzip -q KuaiRec.zip
+mv "KuaiRec 2.0" KuaiRec     # the zip unpacks as "KuaiRec 2.0"; the code expects data/KuaiRec/data/
 cd ..
-python scripts/build_artifacts.py --source kuairec       # several minutes; prints progress
+python scripts/build_artifacts.py --source kuairec       # ~1 minute on an M-series Mac
 python scripts/sanity_check.py --source kuairec --episodes 1000
 ```
 
-Then use `make_env("kuairec", ...)` everywhere. Check `artifacts/kuairec_meta.json` for embedding quality,
+Then use `make_env("kuairec", ...)` everywhere.
+
+## Training DQN
+
+```bash
+python scripts/train_dqn.py --source synthetic --episodes 300                 # smoke run, ~seconds
+python scripts/train_dqn.py --source kuairec --beta 0.4 --gamma 0.99           # trains on train users
+python scripts/train_dqn.py --source kuairec --beta 0.4 --gamma 0              # gamma = 0: neural contextual bandit
+```
+
+Each run evaluates greedily on test users against three reference lines on the same episodes (paired 95% CIs):
+greedy, fatigue-aware greedy (~ ceiling of a gamma = 0 learner), exit-aware lookahead (a simple planner).
+Outputs go to `results/dqn/`: JSON summary, learning-curve PNG, model weights. It also reports how much the agent
+relies on tiny genres; if that share is high, rerun with `--min-genre-size 10`. Check `artifacts/kuairec_meta.json` for embedding quality,
 videos per genre, and how many leaking rows were removed.
 
 ## Layout
@@ -43,9 +60,11 @@ tdrec/
   agent_api.py   Agent base class + the shared train/eval loop  <- both teammates build on this
   policies.py    fixed reference policies: greedy (myopic), rotate top-k, random
   synthetic.py   fake dataset in exact KuaiRec format
-  agents/        learning agents go here (bandits.py, dqn.py)
-scripts/         build_artifacts.py, sanity_check.py
-tests/           test_env.py
+  agents/        learning agents: dqn.py (Mayank), bandits.py (Yuwei)
+scripts/         build_artifacts.py, sanity_check.py, train_dqn.py
+tests/           test_env.py, test_dqn.py (skipped if torch is missing)
+docs/STATUS.md   progress, results, decisions, next steps (the handover document)
+CLAUDE.md        working rules for AI assistants on this repo
 ```
 
 ## Design decisions (keep these, they protect the result)

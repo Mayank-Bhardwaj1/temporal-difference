@@ -39,6 +39,10 @@ class KuaiRecFatigueEnv(gym.Env):
                       "all": np.arange(len(self.user_ids))}[split]
         self.split = split
         self.genre_videos = [np.flatnonzero(self.genre == g) for g in range(self.G)]
+        self.genre_sizes = np.array([len(v) for v in self.genre_videos])
+        if self.cfg.min_genre_size > 0:                       # drop tiny genres entirely
+            self.genre_videos = [v if len(v) >= self.cfg.min_genre_size else v[:0]
+                                 for v in self.genre_videos]
 
         k = self.U.shape[1]
         self.obs_slices = {"user": slice(0, k), "fatigue": slice(k, k + self.G),

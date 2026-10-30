@@ -16,6 +16,8 @@ class EnvConfig:
     # --- episode / reward --------------------------------------------------------
     max_steps: int = 100            # hard cap on session length (truncation)
     reward_cap: float = 3.0         # watch_ratio is clipped to [0, reward_cap]
+    min_genre_size: int = 0         # genres with fewer videos than this are never offered
+                                    # (robustness check: is an agent exploiting tiny genres?)
 
     def to_dict(self):
         return asdict(self)

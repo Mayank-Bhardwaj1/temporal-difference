@@ -87,6 +87,15 @@ def test_leakage_guard_removes_all_small_matrix_pairs():
     assert not any(p in pairs for p in zip(cleaned.user_id, cleaned.video_id))
 
 
+def test_min_genre_size_masks_small_genres():
+    base = make_env("synthetic")
+    cutoff = int(np.sort(base.genre_sizes)[2]) + 1        # removes at least the 3 smallest genres
+    env = make_env("synthetic", min_genre_size=cutoff)
+    _, info = env.reset(seed=0)
+    small = env.genre_sizes < cutoff
+    assert small.sum() >= 3 and not info["action_mask"][small].any()
+
+
 def test_train_and_test_users_are_disjoint():
     art = np.load(ARTIFACTS["synthetic"])
     assert len(np.intersect1d(art["train_idx"], art["test_idx"])) == 0

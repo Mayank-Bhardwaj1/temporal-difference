@@ -4,4 +4,4 @@ scipy>=1.11
 gymnasium>=1.0
 matplotlib>=3.8
 pytest>=8.0
-# torch>=2.2          # add in weeks 3-4 for DQN
+torch>=2.2

@@ -41,20 +41,6 @@ class RotateTopK:
         return int(np.flatnonzero(mask)[0])
 
 
-def run_episodes(env, policy, n_episodes, seed=0):
-    """Returns arrays of session return (undiscounted) and session length."""
-    returns, lengths = np.zeros(n_episodes), np.zeros(n_episodes, dtype=int)
-    for e in range(n_episodes):
-        obs, info = env.reset(seed=seed + e)
-        policy.reset()
-        done, G = False, 0.0
-        while not done:
-            obs, r, term, trunc, info = env.step(policy(obs, info))
-            G += r; done = term or trunc
-        returns[e], lengths[e] = G, info["step"]
-    return returns, lengths
-
-
 class FatigueAwareGreedy:
     """
     Myopic but fatigue-aware: maximise predicted IMMEDIATE reward including the fatigue penalty,
@@ -106,3 +92,17 @@ class RandomTopK:
             self.top = np.argsort(-np.where(mask, obs[self.sl], -np.inf))[: self.k]
         ok = [g for g in self.top if mask[g]]
         return int(self.rng.choice(ok)) if ok else int(np.flatnonzero(mask)[0])
+
+
+def run_episodes(env, policy, n_episodes, seed=0):
+    """Returns arrays of session return (undiscounted) and session length."""
+    returns, lengths = np.zeros(n_episodes), np.zeros(n_episodes, dtype=int)
+    for e in range(n_episodes):
+        obs, info = env.reset(seed=seed + e)
+        policy.reset()
+        done, G = False, 0.0
+        while not done:
+            obs, r, term, trunc, info = env.step(policy(obs, info))
+            G += r; done = term or trunc
+        returns[e], lengths[e] = G, info["step"]
+    return returns, lengths

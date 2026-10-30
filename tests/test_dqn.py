@@ -1,0 +1,46 @@
+"""Smoke tests for the DQN agent (skipped automatically if torch is not installed)."""
+import os, sys
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import numpy as np
+import pytest
+
+torch = pytest.importorskip("torch")
+from tdrec import make_env
+from tdrec.agent_api import run
+from tdrec.agents.dqn import DQNAgent
+
+
+def _train(gamma, episodes=40):
+    env = make_env("synthetic", fatigue_strength=0.4)
+    agent = DQNAgent(env.obs_dim, env.action_space.n, gamma=gamma, learn_start=64, batch_size=32,
+                     buffer_size=5_000, seed=0)
+    for ep in range(episodes):
+        agent.set_exploration(ep / episodes)
+        run(env, agent, 1, seed=ep, learn=True)
+    return env, agent
+
+
+def test_dqn_learns_without_nans_and_respects_mask():
+    env, agent = _train(gamma=0.99)
+    assert agent.losses and np.all(np.isfinite(agent.losses))
+    agent.training = False
+    obs, info = env.reset(seed=123)
+    for _ in range(30):
+        a = agent.act(obs, info)
+        assert info["action_mask"][a]
+        obs, r, term, trunc, info = env.step(a)
+        if term or trunc:
+            break
+
+
+def test_gamma_zero_is_supported():
+    _, agent = _train(gamma=0.0, episodes=20)
+    assert agent.losses and np.all(np.isfinite(agent.losses))
+
+
+def test_epsilon_schedule():
+    env = make_env("synthetic")
+    agent = DQNAgent(env.obs_dim, env.action_space.n)
+    agent.set_exploration(0.0); assert agent.epsilon == 1.0
+    agent.set_exploration(1.0); assert np.isclose(agent.epsilon, 0.05)
+    agent.set_exploration(5.0); assert np.isclose(agent.epsilon, 0.05)

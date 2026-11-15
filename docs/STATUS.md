@@ -1,6 +1,6 @@
 # Project status: Team Temporal Difference (CS5180, Fall 2026)
 
-*Last updated: 2026-10-30. Update this file whenever a milestone lands. It is the handover document for teammates and for AI assistants.*
+*Last updated: 2026-11-13. Update this file whenever a milestone lands. It is the handover document for teammates and for AI assistants.*
 
 ## Research question
 
@@ -14,7 +14,7 @@ fatigue + exit model whose strength beta we sweep.
 | Weeks | Work | Owner | Status |
 |---|---|---|---|
 | 1–2 | Simulator: KuaiRec loader, embeddings, fatigue model, gym env | Mayank | **Done** (Oct 30): tested, on real data, checkpoint passed |
-| 3–4 | Bandits: epsilon-greedy, UCB, LinUCB, Thompson | Yuwei | **Not started**: interface and reference lines ready |
+| 3–4 | Bandits: epsilon-greedy, UCB, LinUCB, Thompson | Yuwei | **Done** (`tdrec/agents/bandits.py`, `scripts/train_bandit.py`); Thompson skipped; hyperparameters untuned |
 | 5–6 | DQN: train across gamma; check gamma = 0 against LinUCB | Mayank | **Code written** (`tdrec/agents/dqn.py`); first real run pending |
 | 7 | Experiments: gamma × fatigue sweep, 5 seeds; OPE stretch | Both | Harness partly ready (`sanity_check.py`, `train_dqn.py`); sweep runner not yet |
 | 8 | Write-up: report, final plots, presentation | Both | Not started |
@@ -52,6 +52,22 @@ Reading: with no fatigue the three policies tie exactly (expected, and a correct
 simple planner beats the best myopic policy by up to about 15–17%, mainly by keeping users ~3 videos longer.
 Caveat: the reference policies know the true beta and exit model; learned agents must discover them. The final
 result is how much of the gap learned agents (LinUCB, DQN) recover.
+
+**Bandits** (`scripts/train_bandit.py --source kuairec --agent {egreedy,ucb,linucb} --beta 0.4`; 5000 training
+episodes on train users, 1000 test episodes, one seed, default hyperparameters, untuned):
+
+| Agent | Session return | Length | vs fatigue-aware greedy (paired) |
+|---|---|---|---|
+| epsilon-greedy | 5.69 ± 0.13 | 5.4 | −22.03 ± 1.36 |
+| UCB1 (c=1) | 5.69 ± 0.13 | 5.4 | −22.03 ± 1.36 |
+| LinUCB (alpha=1, lam=1) | 27.40 ± 1.31 | 15.0 | −0.32 ± 0.81 (tie) |
+| *(reference)* greedy / fatigue-aware greedy / exit-aware lookahead V=20 | 19.99 / 27.72 / 31.83 | 11.5 / 15.2 / 17.6 | |
+
+Reading: LinUCB reaches the fatigue-aware greedy line (the gamma = 0 ceiling) and sits 4.43 ± 0.91 below the
+exit-aware lookahead, which is the room left for a long-horizon agent. The two context-free bandits see no fatigue, so
+at evaluation both repeat one genre (genre 7, 100% of actions), users leave early, and they land below plain greedy;
+their identical numbers follow from both ranking genres the same way once exploration is off. Tiny-genre share for
+LinUCB is 3.1%. To do: tune alpha/lam on train users, beta grid with 5 seeds.
 
 ## Key design decisions (and why)
 
@@ -92,7 +108,7 @@ result is how much of the gap learned agents (LinUCB, DQN) recover.
 ## Next steps / open items
 
 - [ ] Mayank: first real DQN run (`--beta 0.4 --gamma 0.99`), then tune episodes and learning rate
-- [ ] Yuwei: bandits (above)
+- [x] Yuwei: bandits (above)
 - [ ] gamma sweep including gamma = 0 (neural contextual bandit) vs LinUCB
 - [ ] Ablation: `exit_sensitivity = 0`. The planning gain should shrink toward 0 (it comes from exit risk)
 - [ ] Tiny-genre robustness run if DQN leans on tiny genres

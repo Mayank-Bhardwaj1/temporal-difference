@@ -26,8 +26,9 @@ p.add_argument("--episodes", type=int, default=5000, help="training episodes (tr
 p.add_argument("--eval-episodes", type=int, default=1000, help="evaluation episodes (test users)")
 p.add_argument("--explore-frac", type=float, default=0.5, help="fraction of training spent decaying epsilon")
 p.add_argument("--lr", type=float, default=5e-4)
-p.add_argument("--arch", choices=["shared", "standard"], default="shared",
-               help="shared: one network scores every genre from its features (default); standard: one head per genre")
+p.add_argument("--arch", choices=["shared", "standard", "dueling", "decomposed"], default="shared",
+               help="shared: one network scores every genre (default); standard: one head per genre; "
+                    "dueling: shared + V(s)/A(s,a) split; decomposed: immediate-reward head + dueling continuation")
 p.add_argument("--reward-scale", type=float, default=0.1)
 p.add_argument("--n-step", type=int, default=1,
                help="real rewards before bootstrapping; >= max_steps (100) gives pure Monte Carlo returns")

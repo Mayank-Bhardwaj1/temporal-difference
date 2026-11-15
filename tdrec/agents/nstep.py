@@ -12,7 +12,8 @@ bootstrap at all. Our sessions are short (~15 steps), so a large n (e.g. 100 = m
 gives pure Monte Carlo returns: the TD <-> Monte Carlo trade-off in a single knob.
 
 push() is called once per environment step and returns the transitions that are now complete, as
-tuples (obs, action, n_step_return, bootstrap_obs, done, bootstrap_mask, bootstrap_discount).
+tuples (obs, action, n_step_return, bootstrap_obs, done, bootstrap_mask, bootstrap_discount, first_reward).
+first_reward is r_t alone; the "decomposed" DQN learns it separately from the rest of the return.
 """
 from collections import deque
 
@@ -40,11 +41,11 @@ class NStepBuffer:
         if done:
             # the session ended: every pending start state gets its real discounted return, no bootstrap
             while self.window:
-                o, a, _ = self.window[0]
-                out.append((o, a, self._discounted_sum(), next_obs, True, next_mask, 0.0))
+                o, a, r0 = self.window[0]
+                out.append((o, a, self._discounted_sum(), next_obs, True, next_mask, 0.0, r0))
                 self.window.popleft()
         elif len(self.window) == self.n:
-            o, a, _ = self.window[0]
-            out.append((o, a, self._discounted_sum(), next_obs, False, next_mask, self.gamma ** self.n))
+            o, a, r0 = self.window[0]
+            out.append((o, a, self._discounted_sum(), next_obs, False, next_mask, self.gamma ** self.n, r0))
             self.window.popleft()
         return out

@@ -29,22 +29,30 @@ p.add_argument("--lr", type=float, default=5e-4)
 p.add_argument("--arch", choices=["shared", "standard"], default="shared",
                help="shared: one network scores every genre from its features (default); standard: one head per genre")
 p.add_argument("--reward-scale", type=float, default=0.1)
+p.add_argument("--n-step", type=int, default=1,
+               help="real rewards before bootstrapping; >= max_steps (100) gives pure Monte Carlo returns")
+p.add_argument("--value-clip", action="store_true",
+               help="clip targets to [0, reward_cap * max_steps], the range a session's return can actually take")
 p.add_argument("--hidden", type=int, default=256)
 p.add_argument("--min-genre-size", type=int, default=0)
 p.add_argument("--seed", type=int, default=0)
 p.add_argument("--out", default="results/dqn")
 a = p.parse_args()
 
-tag = f"{a.source}_{a.arch}_beta{a.beta:g}_gamma{a.gamma:g}_seed{a.seed}" + (f"_mgs{a.min_genre_size}" if a.min_genre_size else "")
+tag = (f"{a.source}_{a.arch}_beta{a.beta:g}_gamma{a.gamma:g}" + (f"_n{a.n_step}" if a.n_step > 1 else "")
+       + ("_vclip" if a.value_clip else "") + f"_seed{a.seed}") + (f"_mgs{a.min_genre_size}" if a.min_genre_size else "")
 os.makedirs(a.out, exist_ok=True)
 env_kw = dict(fatigue_strength=a.beta, min_genre_size=a.min_genre_size)
 env_train = make_env(a.source, split="train", **env_kw)
 env_test = make_env(a.source, split="test", **env_kw)
 agent = DQNAgent(env_train.obs_dim, env_train.action_space.n, obs_slices=env_train.obs_slices, arch=a.arch,
-                 gamma=a.gamma, lr=a.lr, hidden=a.hidden, reward_scale=a.reward_scale, seed=a.seed)
+                 gamma=a.gamma, lr=a.lr, hidden=a.hidden, reward_scale=a.reward_scale, n_step=a.n_step,
+                 value_max=(env_train.cfg.reward_cap * env_train.cfg.max_steps) if a.value_clip else None,
+                 seed=a.seed)
 
 # ------------------------------------------------------------------ training
-print(f"training {agent.name}, {a.arch} network, on {a.source} train users, beta={a.beta}, {a.episodes} episodes")
+print(f"training {agent.name}, {a.arch} network{', value clip on' if a.value_clip else ''}, "
+      f"on {a.source} train users, beta={a.beta}, {a.episodes} episodes")
 train_returns, t0 = np.zeros(a.episodes), time.time()
 report_every = max(1, a.episodes // 20)
 for ep in range(a.episodes):

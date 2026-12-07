@@ -49,6 +49,36 @@ Outputs go to `results/dqn/`: JSON summary, learning-curve PNG, model weights. I
 relies on tiny genres; if that share is high, rerun with `--min-genre-size 10`. Check `artifacts/kuairec_meta.json` for embedding quality,
 videos per genre, and how many leaking rows were removed.
 
+## Final sweep on Explorer (Northeastern HPC)
+
+Each run uses one CPU for a few minutes; the final results need ~150 of them, so run them as a Slurm job array.
+Never run experiments on the login node.
+
+```bash
+# 1. from your Mac: copy the repo, including the already-built artifacts/ (no need to re-download KuaiRec)
+rsync -av --exclude data --exclude results --exclude logs ~/projects/temporal-difference/ <you>@login.explorer.northeastern.edu:~/temporal-difference/
+
+# 2. on Explorer, once: create the environment on a compute node
+ssh <you>@login.explorer.northeastern.edu
+srun -p short --cpus-per-task=2 --mem=8G --time=01:00:00 --pty /bin/bash
+module avail anaconda          # then: module load <the anaconda3 module listed>
+conda create -p ~/envs/td python=3.11 -y
+~/envs/td/bin/pip install numpy pandas scipy gymnasium matplotlib pytest
+~/envs/td/bin/pip install torch --index-url https://download.pytorch.org/whl/cpu   # CPU build is enough
+cd ~/temporal-difference && ~/envs/td/bin/python -m pytest tests -q && exit
+
+# 3. smoke test (4 tiny runs), then the full sweep
+cd ~/temporal-difference
+~/envs/td/bin/python scripts/make_sweep.py --quick --out sweep/smoke.txt
+JOBS_FILE=sweep/smoke.txt sbatch --array=1-4 slurm/sweep.sbatch
+squeue -u $USER                # watch; logs/ has one file per task
+~/envs/td/bin/python scripts/make_sweep.py   # then submit with the sbatch line it prints
+
+# 4. combine and bring back
+~/envs/td/bin/python scripts/aggregate_sweep.py
+rsync -av <you>@login.explorer.northeastern.edu:~/temporal-difference/results/ ~/projects/temporal-difference/results/   # (run on your Mac)
+```
+
 ## Layout
 
 ```
@@ -60,8 +90,10 @@ tdrec/
   agent_api.py   Agent base class + the shared train/eval loop  <- both teammates build on this
   policies.py    fixed reference policies: greedy (myopic), rotate top-k, random
   synthetic.py   fake dataset in exact KuaiRec format
-  agents/        learning agents: dqn.py (Mayank), bandits.py (Yuwei)
-scripts/         build_artifacts.py, sanity_check.py, train_dqn.py
+  agents/        learning agents: dqn.py, nstep.py, model_based.py (Mayank), bandits.py (Yuwei)
+scripts/         build_artifacts.py, sanity_check.py, train_dqn.py, train_bandit.py, train_model_based.py,
+                 make_sweep.py, aggregate_sweep.py
+slurm/           sweep.sbatch (Slurm job array for the final sweep)
 tests/           test_env.py, test_dqn.py (skipped if torch is missing)
 docs/STATUS.md   progress, results, decisions, next steps (the handover document)
 CLAUDE.md        working rules for AI assistants on this repo

@@ -15,8 +15,8 @@ fatigue + exit model whose strength beta we sweep.
 |---|---|---|---|
 | 1–2 | Simulator: KuaiRec loader, embeddings, fatigue model, gym env | Mayank | **Done** (Oct 30): tested, on real data, checkpoint passed |
 | 3–4 | Bandits: epsilon-greedy, UCB, LinUCB, Thompson | Yuwei | **Done** (`tdrec/agents/bandits.py`, `scripts/train_bandit.py`); Thompson skipped; hyperparameters untuned |
-| 5–6 | DQN: train across gamma; check gamma = 0 against LinUCB | Mayank | **Code written** (`tdrec/agents/dqn.py`); first real run pending |
-| 7 | Experiments: gamma × fatigue sweep, 5 seeds; OPE stretch | Both | Harness partly ready (`sanity_check.py`, `train_dqn.py`); sweep runner not yet |
+| 5–6 | DQN: train across gamma; check gamma = 0 against LinUCB | Mayank | **Done, with a negative result**: gamma = 0 matches LinUCB; gamma > 0 fails (see "Deep RL history"). Model-based planner added as the fix |
+| 7 | Experiments: gamma × fatigue sweep, 5 seeds; OPE stretch | Both | **Ready to run on Explorer**: `make_sweep.py` + `slurm/sweep.sbatch` + `aggregate_sweep.py` (150 runs incl. exit-risk ablation); OPE dropped for time |
 | 8 | Write-up: report, final plots, presentation | Both | Not started |
 
 ## Results so far (real KuaiRec, test users)
@@ -68,6 +68,34 @@ exit-aware lookahead, which is the room left for a long-horizon agent. The two c
 at evaluation both repeat one genre (genre 7, 100% of actions), users leave early, and they land below plain greedy;
 their identical numbers follow from both ranking genres the same way once exploration is off. Tiny-genre share for
 LinUCB is 3.1%. To do: tune alpha/lam on train users, beta grid with 5 seeds.
+
+## Deep RL history (all at beta = 0.4 unless noted, test users)
+
+| Run | Return | Predicted vs actual start value | Note |
+|---|---|---|---|
+| DQN v1 (one output per genre, raw user features) | 10.91 | n/a | Below greedy; 13.5% of actions on tiny genres |
+| DQN v2, gamma = 0 (shared network, standardised features) | **26.47** | n/a | ≈ LinUCB; learned fatigue |
+| DQN v2, gamma = 0.99 | 14.23 | 1,398 vs 14 | Values diverged (deadly triad) |
+| DQN v2, gamma = 0.9 | 20.05 | 27 vs 19 | Too optimistic |
+| gamma = 0.99, n = 100 (Monte Carlo) + value clip | 16.85 | 20 vs 16 | Calibrated, policy weak |
+| gamma = 0.9, n = 5 + value clip | 18.93 | 14 vs 17 | Calibrated, policy weak |
+| same, tiny genres removed (`--min-genre-size 10`) | 18.94 | 14 vs 19 | Tiny genres ruled out |
+| beta = 0: gamma = 0.9, n = 5 + clip (shared / dueling) | 28.01 / 28.61 | n/a | Greedy = 36.06: fails even with no planning needed |
+
+Diagnosis: with ~5,000 training episodes the noise in long-horizon value estimates (training loss ~100× the
+gamma = 0 agent's) exceeds the differences between genres. Network design (dueling, decomposed) did not help.
+Fix for the final: `tdrec/agents/model_based.py` learns the fatigue/exit model (a few parameters) and plans with it.
+On synthetic data (600 episodes) it ties the reference planner and beats the best myopic policy by +3.6 ± 1.2;
+with exit risk off (kappa = 0) its gain vanishes, as theory predicts. KuaiRec results come from the sweep.
+
+## Final sweep (Explorer cluster)
+
+`python scripts/make_sweep.py` writes 150 runs: {LinUCB, DQN gamma = 0, DQN gamma = 0.9 (5-step + clip),
+model-based} × beta in {0, 0.1, 0.2, 0.4, 0.8, 1.6} × 5 seeds, plus the exit-risk ablation (kappa = 0) for
+LinUCB, DQN gamma = 0 and model-based at beta in {0.4, 1.6}. Run them as a Slurm array (README, "Final sweep on
+Explorer"), then `python scripts/aggregate_sweep.py` writes `results/sweep_summary.csv`, `results/headline.png`
+(return vs beta) and `results/gain.png` (gain over best myopic vs beta). Run the whole sweep on one machine so
+every number in a table is directly comparable.
 
 ## Key design decisions (and why)
 

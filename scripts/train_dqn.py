@@ -36,14 +36,18 @@ p.add_argument("--value-clip", action="store_true",
                help="clip targets to [0, reward_cap * max_steps], the range a session's return can actually take")
 p.add_argument("--hidden", type=int, default=256)
 p.add_argument("--min-genre-size", type=int, default=0)
+p.add_argument("--exit-sensitivity", type=float, default=None, help="override kappa (0 = fatigue never makes users leave)")
 p.add_argument("--seed", type=int, default=0)
 p.add_argument("--out", default="results/dqn")
 a = p.parse_args()
 
 tag = (f"{a.source}_{a.arch}_beta{a.beta:g}_gamma{a.gamma:g}" + (f"_n{a.n_step}" if a.n_step > 1 else "")
-       + ("_vclip" if a.value_clip else "") + f"_seed{a.seed}") + (f"_mgs{a.min_genre_size}" if a.min_genre_size else "")
+       + ("_vclip" if a.value_clip else "") + (f"_kappa{a.exit_sensitivity:g}" if a.exit_sensitivity is not None else "")
+       + f"_seed{a.seed}") + (f"_mgs{a.min_genre_size}" if a.min_genre_size else "")
 os.makedirs(a.out, exist_ok=True)
 env_kw = dict(fatigue_strength=a.beta, min_genre_size=a.min_genre_size)
+if a.exit_sensitivity is not None:
+    env_kw["exit_sensitivity"] = a.exit_sensitivity
 env_train = make_env(a.source, split="train", **env_kw)
 env_test = make_env(a.source, split="test", **env_kw)
 agent = DQNAgent(env_train.obs_dim, env_train.action_space.n, obs_slices=env_train.obs_slices, arch=a.arch,

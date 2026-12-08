@@ -31,14 +31,17 @@ p.add_argument("--ucb-c", type=float, default=1.0, help="UCB1 exploration consta
 p.add_argument("--eps-start", type=float, default=0.5)
 p.add_argument("--eps-end", type=float, default=0.05)
 p.add_argument("--min-genre-size", type=int, default=0)
+p.add_argument("--exit-sensitivity", type=float, default=None, help="override kappa (0 = fatigue never makes users leave)")
 p.add_argument("--seed", type=int, default=0)
 p.add_argument("--out", default="results/bandit")
 a = p.parse_args()
 
 hp = {"egreedy": "", "ucb": f"_c{a.ucb_c:g}", "linucb": f"_alpha{a.alpha:g}_lam{a.lam:g}"}[a.agent]
-tag = f"{a.source}_{a.agent}{hp}_beta{a.beta:g}_seed{a.seed}" + (f"_mgs{a.min_genre_size}" if a.min_genre_size else "")
+tag = f"{a.source}_{a.agent}{hp}_beta{a.beta:g}" + (f"_kappa{a.exit_sensitivity:g}" if a.exit_sensitivity is not None else "") + f"_seed{a.seed}" + (f"_mgs{a.min_genre_size}" if a.min_genre_size else "")
 os.makedirs(a.out, exist_ok=True)
 env_kw = dict(fatigue_strength=a.beta, min_genre_size=a.min_genre_size)
+if a.exit_sensitivity is not None:
+    env_kw["exit_sensitivity"] = a.exit_sensitivity
 env_train = make_env(a.source, split="train", **env_kw)
 env_test = make_env(a.source, split="test", **env_kw)
 G = env_train.action_space.n

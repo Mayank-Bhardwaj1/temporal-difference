@@ -169,8 +169,4 @@ See `INTERFACE.md` for the exact observation layout, reward, and agent contract.
   model-based planner; sweep tooling and the cluster runs; shared codebase, tests and review workflow.
 - **Yuwei Zhao**: bandit agents (ε-greedy, UCB1, LinUCB) and their evaluation script and tests.
 
-## Use of AI assistance
 
-AI coding assistants were used during development, under the working rules in [`CLAUDE.md`](CLAUDE.md).
-All experiments were run, checked and interpreted by the team; every reported number comes from the committed
-scripts and result files.

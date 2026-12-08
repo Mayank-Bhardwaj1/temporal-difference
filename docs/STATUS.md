@@ -1,6 +1,6 @@
 # Project status: Team Temporal Difference (CS5180, Fall 2026)
 
-*Last updated: 2026-11-13. Update this file whenever a milestone lands. It is the handover document for teammates and for AI assistants.*
+*Last updated: 2026-12-07. Update this file whenever a milestone lands. It is the handover document for teammates and for AI assistants.*
 
 ## Research question
 
@@ -16,8 +16,8 @@ fatigue + exit model whose strength beta we sweep.
 | 1–2 | Simulator: KuaiRec loader, embeddings, fatigue model, gym env | Mayank | **Done** (Oct 30): tested, on real data, checkpoint passed |
 | 3–4 | Bandits: epsilon-greedy, UCB, LinUCB, Thompson | Yuwei | **Done** (`tdrec/agents/bandits.py`, `scripts/train_bandit.py`); Thompson skipped; hyperparameters untuned |
 | 5–6 | DQN: train across gamma; check gamma = 0 against LinUCB | Mayank | **Done, with a negative result**: gamma = 0 matches LinUCB; gamma > 0 fails (see "Deep RL history"). Model-based planner added as the fix |
-| 7 | Experiments: gamma × fatigue sweep, 5 seeds; OPE stretch | Both | **Ready to run on Explorer**: `make_sweep.py` + `slurm/sweep.sbatch` + `aggregate_sweep.py` (150 runs incl. exit-risk ablation); OPE dropped for time |
-| 8 | Write-up: report, final plots, presentation | Both | Not started |
+| 7 | Experiments: agent × fatigue sweep, 5 seeds; OPE stretch | Both | **Done** (Dec 7): 150 runs on Explorer incl. exit-risk ablation (see "Final results"); DQN covered at gamma 0 and 0.9 only; OPE dropped for time |
+| 8 | Write-up: report, final plots, presentation | Both | **In progress**: final deck built; report and repo cleanup under way |
 
 ## Results so far (real KuaiRec, test users)
 
@@ -68,6 +68,36 @@ exit-aware lookahead, which is the room left for a long-horizon agent. The two c
 at evaluation both repeat one genre (genre 7, 100% of actions), users leave early, and they land below plain greedy;
 their identical numbers follow from both ranking genres the same way once exploration is off. Tiny-genre share for
 LinUCB is 3.1%. To do: tune alpha/lam on train users, beta grid with 5 seeds.
+
+## Final results (150-run sweep, Explorer, Dec 7)
+
+Test users, 1,000 sessions per run, mean over 5 training seeds. Gain = paired difference vs the best myopic
+(fatigue-aware greedy) policy, 95% CI across seeds. Reference lines are identical to the Mac runs above.
+
+| beta | LinUCB | DQN gamma 0 | DQN gamma 0.9 | Model-based | Model-based gain | Planner gain (ref.) |
+|---|---|---|---|---|---|---|
+| 0 | 35.95 | 34.28 | 27.91 | 35.92 | −0.14 ± 0.15 | 0.00 |
+| 0.1 | 30.49 | 28.82 | 22.30 | 34.29 | +2.67 ± 0.04 | +1.48 |
+| 0.2 | 29.12 | 27.19 | 20.39 | 33.92 | +3.72 ± 0.08 | +2.28 |
+| 0.4 | 27.23 | 25.70 | 18.22 | 33.10 | +5.39 ± 0.09 | +4.11 |
+| 0.8 | 25.89 | 25.42 | 16.71 | 32.68 | +4.91 ± 0.02 | +3.54 |
+| 1.6 | 25.02 | 24.96 | 15.15 | 32.49 | +6.18 ± 0.12 | +4.56 |
+
+Exit-risk ablation (kappa = 0): planner gain +0.11 / +0.13 and model-based gain +0.38 / +0.70 at beta 0.4 / 1.6,
+so the planning gain comes almost entirely from fatigue making users leave.
+
+Model-based learned parameters vs truth (agent's fatigue units, b_true = beta / (1 − 0.8)):
+
+| beta | b learned vs true | kappa learned vs true | p0 learned | V learned |
+|---|---|---|---|---|
+| 0.1 | 1.73 vs 0.50 | 0.10 vs 0.30 | 0.049 | 29.4 |
+| 0.4 | 3.23 vs 2.00 | 0.22 vs 0.30 | 0.048 | 27.9 |
+| 1.6 | 8.93 vs 8.00 | 0.27 vs 0.30 | 0.047 | 25.6 |
+
+It overestimates fatigue strength and underestimates exit sensitivity, yet beats the planner reference (which
+uses the true values with a fixed continuation value of 20). Hypothesis, not yet tested: the inflated penalty and
+learned V stand in for fatigue carry-over that a one-step planner ignores; consistent with its small residual
+gain with exit risk off. Two of 150 runs hit the 2-hour limit on a slow node and were rerun with a 4-hour limit.
 
 ## Deep RL history (all at beta = 0.4 unless noted, test users)
 
@@ -135,11 +165,11 @@ every number in a table is directly comparable.
 
 ## Next steps / open items
 
-- [ ] Mayank: first real DQN run (`--beta 0.4 --gamma 0.99`), then tune episodes and learning rate
-- [x] Yuwei: bandits (above)
-- [ ] gamma sweep including gamma = 0 (neural contextual bandit) vs LinUCB
-- [ ] Ablation: `exit_sensitivity = 0`. The planning gain should shrink toward 0 (it comes from exit risk)
-- [ ] Tiny-genre robustness run if DQN leans on tiny genres
-- [ ] Fair popularity baseline from the big matrix only (report fix)
-- [ ] Sweep runner: agents × beta × gamma × 5 seeds, plus one aggregate plot (headline figure)
-- [ ] Stretch: off-policy evaluation (IPS / doubly robust) checked against the true values
+- [x] DQN across gamma; gamma = 0 vs LinUCB; diagnosis of gamma > 0 (n-step, value cap, dueling, decomposed)
+- [x] Exit-risk ablation; tiny-genre robustness run
+- [x] Sweep runner + aggregation (headline figure) and the 150-run sweep on Explorer
+- [ ] Final report and presentation (in progress)
+- [ ] Merge `dqn` into `main` via PR; make the repo visible to graders
+- [ ] Future work: real-data fatigue check in KuaiRec logs; DQN at gamma 0.5 / 0.99 across beta; test the
+      "biased model compensates for one-step lookahead" hypothesis (e.g. planner reference with the learned V);
+      Thompson sampling; off-policy evaluation
